@@ -1,7 +1,11 @@
+import 'package:image_picker/image_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'shop_photo.dart';
 import 'theme.dart';
 import 'visit_controller.dart';
 import 'visits.dart';
@@ -17,7 +21,40 @@ class _LogVisitState extends State<LogVisit> {
   final note = TextEditingController();
   final form = GlobalKey<FormState>();
   Outcome? outcome;
+  Uint8List? photo;
+  String? photoError;
+  bool picking = false;
   bool saving = false, submitted = false, failed = false;
+
+  Future<void> pick(ImageSource source) async {
+    if (picking || saving) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      picking = true;
+      photoError = null;
+    });
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (file != null) {
+        final bytes = await readPhoto(file);
+        if (mounted) setState(() => photo = bytes);
+      }
+    } on FormatException {
+      photoError = 'Choose a smaller photo or take another one.';
+    } catch (_) {
+      photoError = source == ImageSource.camera
+          ? 'Camera unavailable. Check camera access or choose a photo from Gallery.'
+          : 'Could not open this photo. Try another image or check photo access.';
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -27,8 +64,8 @@ class _LogVisitState extends State<LogVisit> {
   }
 
   Future<void> close() async {
-    if (saving) return;
-    if (shop.text.isNotEmpty || note.text.isNotEmpty || outcome != null) {
+    if (saving || picking) return;
+    if (shop.text.isNotEmpty || note.text.isNotEmpty || outcome != null || photo != null) {
       final discard = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog.adaptive(
@@ -49,7 +86,7 @@ class _LogVisitState extends State<LogVisit> {
   }
 
   Future<void> save() async {
-    if (saving) return;
+    if (saving || picking) return;
     setState(() {
       submitted = true;
       failed = false;
@@ -62,6 +99,7 @@ class _LogVisitState extends State<LogVisit> {
     try {
       await Get.find<VisitController>().save(
         Visit(shop.text.trim(), outcome!, note.text.trim(), DateTime.now()),
+        photo: photo,
       );
     } catch (_) {
       if (mounted) {
@@ -98,7 +136,7 @@ class _LogVisitState extends State<LogVisit> {
             children: [
               Expanded(
                 child: AbsorbPointer(
-                  absorbing: saving,
+                  absorbing: saving || picking,
                   child: Form(
                     key: form,
                     child: ListView(
@@ -106,16 +144,13 @@ class _LogVisitState extends State<LogVisit> {
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                       children: [
                         Text('Shop name', style: t.textTheme.titleMedium),
-                        const SizedBox(height: 8),
                         TextFormField(
                           controller: shop,
+                          style: t.textTheme.titleLarge,
                           textCapitalization: TextCapitalization.words,
                           textInputAction: TextInputAction.done,
                           autofillHints: const [AutofillHints.organizationName],
-                          decoration: const InputDecoration(
-                            hintText: 'Enter shop name',
-                            prefixIcon: Icon(Icons.storefront_outlined),
-                          ),
+                          decoration: const InputDecoration(hintText: 'Enter shop name'),
                           autovalidateMode: AutovalidateMode.onUserInteraction,
                           validator: (value) =>
                               value == null || value.trim().isEmpty ? 'Enter a shop name.' : null,
@@ -123,54 +158,42 @@ class _LogVisitState extends State<LogVisit> {
                         const SizedBox(height: 24),
                         Text('Outcome', style: t.textTheme.titleMedium),
                         const SizedBox(height: 8),
-                        LayoutBuilder(
-                          builder: (context, size) {
-                            final wide =
-                                size.maxWidth >= 330 && MediaQuery.textScalerOf(context).scale(16) <= 18;
-                            return Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final option in Outcome.values)
-                                  SizedBox(
-                                    width: wide ? (size.maxWidth - 8) / 2 : size.maxWidth,
-                                    child: Semantics(
-                                      selected: option == outcome,
-                                      child: OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          alignment: Alignment.centerLeft,
-                                          minimumSize: const Size(0, 56),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 12,
-                                          ),
-                                          shape: const RoundedRectangleBorder(borderRadius: corners),
-                                          foregroundColor: option == outcome ? c.primary : c.onSurface,
-                                          backgroundColor: option == outcome
-                                              ? c.primaryContainer
-                                              : c.surfaceContainerLowest,
-                                          side: BorderSide(
-                                            color: option == outcome ? c.primary : c.outlineVariant,
-                                          ),
-                                        ),
-                                        icon: Icon(
-                                          option == outcome
-                                              ? Icons.radio_button_checked
-                                              : Icons.radio_button_off,
-                                          size: 20,
-                                        ),
-                                        label: Text(option.label),
-                                        onPressed: () {
-                                          FocusScope.of(context).unfocus();
-                                          HapticFeedback.selectionClick();
-                                          setState(() => outcome = option);
-                                        },
-                                      ),
-                                    ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final option in Outcome.values)
+                              Semantics(
+                                selected: option == outcome,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                                    foregroundColor: option == outcome ? c.onPrimary : c.onSurface,
+                                    backgroundColor: option == outcome
+                                        ? c.primary
+                                        : c.onSurface.withValues(alpha: .055),
                                   ),
-                              ],
-                            );
-                          },
+                                  icon: Icon(
+                                    option == outcome
+                                        ? LucideIcons.check
+                                        : switch (option) {
+                                            Outcome.order => LucideIcons.shoppingBag,
+                                            Outcome.followUp => LucideIcons.calendarClock,
+                                            Outcome.noOrder => LucideIcons.circleMinus,
+                                            Outcome.closed => LucideIcons.doorClosed,
+                                          },
+                                    size: 18,
+                                  ),
+                                  label: Text(option.label),
+                                  onPressed: () {
+                                    FocusScope.of(context).unfocus();
+                                    HapticFeedback.selectionClick();
+                                    setState(() => outcome = option);
+                                  },
+                                ),
+                              ),
+                          ],
                         ),
                         if (submitted && outcome == null)
                           Text('Choose an outcome.', style: TextStyle(color: c.error)),
@@ -185,19 +208,30 @@ class _LogVisitState extends State<LogVisit> {
                         const SizedBox(height: 8),
                         TextField(
                           controller: note,
-                          minLines: 4,
+                          minLines: 2,
                           maxLines: 8,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: const InputDecoration(hintText: 'What happened during the visit?'),
                         ),
                         const SizedBox(height: 16),
-                        const Row(
-                          children: [
-                            Icon(Icons.phonelink_lock_outlined, size: 18),
-                            SizedBox(width: 8),
-                            Expanded(child: Text('Saved on this phone first. Syncs automatically.')),
-                          ],
+                        Text.rich(
+                          TextSpan(
+                            text: 'Shop front',
+                            style: t.textTheme.titleMedium,
+                            children: [TextSpan(text: '   Optional', style: t.textTheme.bodyMedium)],
+                          ),
                         ),
+                        const SizedBox(height: 12),
+                        PhotoEditor(
+                          bytes: photo,
+                          pick: pick,
+                          remove: () => setState(() {
+                            photo = null;
+                            photoError = null;
+                          }),
+                        ),
+                        if (picking) const LinearProgressIndicator(),
+                        if (photoError != null) Text(photoError!, style: TextStyle(color: c.error)),
                       ],
                     ),
                   ),
@@ -207,7 +241,7 @@ class _LogVisitState extends State<LogVisit> {
                 Text('Could not save. Check phone storage and retry.', style: TextStyle(color: c.error)),
               Footer(
                 FilledButton(
-                  onPressed: saving ? null : save,
+                  onPressed: saving || picking ? null : save,
                   child: saving
                       ? const SizedBox.square(
                           dimension: 20,

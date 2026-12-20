@@ -1,5 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:fieldlog/shop_photo.dart';
 
 import 'package:fieldlog/main.dart';
 import 'package:fieldlog/visit_controller.dart';
@@ -32,6 +37,63 @@ void main() {
     store = await VisitStore.open(databaseFactoryFfi, path);
     expect((await store.onDay(yesterday.time)).single.id, yesterday.id);
     expect(await store.pending(), hasLength(2));
+  });
+
+  test('v1 upgrade keeps pending visits and existing acknowledgements', () async {
+    await store.db.close();
+    await databaseFactoryFfi.deleteDatabase(path);
+    final old = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          const fields = 'id TEXT PRIMARY KEY, shop TEXT, note TEXT, outcome TEXT, stamp INTEGER';
+          await db.execute('CREATE TABLE visits ($fields, synced INTEGER DEFAULT 0)');
+          await db.execute('CREATE TABLE mock_server ($fields)');
+        },
+      ),
+    );
+    await old.insert('visits', visit.payload);
+    final done = Visit('West Market', Outcome.order, '', DateTime.now());
+    await old.insert('visits', {...done.payload, 'synced': 1});
+    await old.insert('mock_server', done.payload);
+    await old.close();
+    store = await VisitStore.open(databaseFactoryFfi, path);
+    expect((await store.pending()).single.id, visit.id);
+    expect(await store.photo(visit.id), isNull);
+    await store.mockUpload(visit);
+    expect(await store.db.query('mock_server'), hasLength(2));
+  });
+
+  test('photo survives offline reopen, failed upload and retry byte for byte', () async {
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    final image = await readPhoto(XFile.fromData(bytes, mimeType: 'image/png'));
+    await store.save(visit, photo: image);
+    await store.db.close();
+    store = await VisitStore.open(databaseFactoryFfi, path);
+    expect((await store.onDay(visit.time)).single.hasPhoto, isTrue);
+    expect(await store.photo(visit.id), orderedEquals(bytes));
+    var fail = true;
+    final controller = VisitController(store, (v) async {
+      await store.mockUpload(v);
+      if (fail) throw TimeoutException('lost acknowledgement');
+    }, const Stream.empty())..offline.value = false;
+    addTearDown(controller.onClose);
+    await controller.sync();
+    expect((await store.pending()).single.hasPhoto, isTrue);
+    fail = false;
+    await controller.sync();
+    expect(await store.pending(), isEmpty);
+    final row = (await store.db.query('mock_server')).single;
+    expect(row['id'], visit.id);
+    expect(row['photo'], orderedEquals(bytes));
+  });
+
+  test('reject oversized and unreadable photos before saving', () async {
+    await expectLater(readPhoto(XFile.fromData(Uint8List(1500001))), throwsFormatException);
+    await expectLater(readPhoto(XFile.fromData(Uint8List(5))), throwsA(anything));
   });
 
   test('lost acknowledgement retries with the same ID and no duplicate', () async {

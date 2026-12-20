@@ -1,3 +1,8 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'shop_photo.dart';
+import 'storefront.dart';
+
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,7 +49,7 @@ class Today extends GetView<VisitController> {
             ),
             Footer(
               FilledButton.icon(
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(LucideIcons.plus),
                 label: const Text('Log visit'),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const LogVisit()),
@@ -87,19 +92,19 @@ class _Header extends GetView<VisitController> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.route_rounded, color: c.primary, size: 26),
+                        Icon(LucideIcons.route, color: c.primary, size: 26),
                         const SizedBox(width: 8),
-                        Text('Fieldlog', style: theme.textTheme.titleMedium),
+                        Text('Fieldlog', style: theme.textTheme.titleLarge),
                       ],
                     ),
                     TextButton.icon(
                       onPressed: busy ? null : controller.sync,
                       icon: Icon(
                         offline
-                            ? Icons.cloud_off_outlined
+                            ? LucideIcons.cloudOff
                             : waiting > 0
-                            ? Icons.sync_rounded
-                            : Icons.cloud_done_outlined,
+                            ? LucideIcons.refreshCw
+                            : LucideIcons.cloudCheck,
                         size: 19,
                       ),
                       label: Text(
@@ -169,10 +174,12 @@ class _Empty extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircleAvatar(
-            radius: 52,
-            backgroundColor: t.colorScheme.primaryContainer,
-            child: Icon(Icons.storefront_outlined, size: 54, color: t.colorScheme.primary),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: AspectRatio(
+              aspectRatio: 280 / 160,
+              child: CustomPaint(painter: Storefront(t.colorScheme)),
+            ),
           ),
           const SizedBox(height: 24),
           Text('No visits yet', style: t.textTheme.titleLarge),
@@ -227,16 +234,26 @@ class _Entry extends GetView<VisitController> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: Text(visit.shop, style: t.textTheme.titleMedium)),
+                        Expanded(child: Text(visit.shop, style: t.textTheme.titleLarge)),
                         const SizedBox(width: 8),
                         Text(DateFormat.jm().format(visit.time)),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(visit.outcome.label, style: t.textTheme.bodyLarge),
+                    const SizedBox(height: 8),
+                    Text(
+                      visit.outcome.label,
+                      style: t.textTheme.bodyLarge?.copyWith(
+                        color: c.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     if (visit.note.isNotEmpty)
                       Padding(padding: const EdgeInsets.only(top: 4), child: Text(visit.note)),
                     const SizedBox(height: 12),
+                    if (visit.hasPhoto) ...[
+                      SavedPhoto(visit.id, key: ValueKey(visit.id)),
+                      const SizedBox(height: 12),
+                    ],
                     Obx(() {
                       final sending = controller.sending.value == visit.id;
                       final color = visit.synced ? c.primary : c.onSurfaceVariant;
@@ -244,10 +261,10 @@ class _Entry extends GetView<VisitController> {
                         children: [
                           Icon(
                             visit.synced
-                                ? Icons.cloud_done_outlined
+                                ? LucideIcons.cloudCheck
                                 : sending
-                                ? Icons.sync_rounded
-                                : Icons.schedule_rounded,
+                                ? LucideIcons.refreshCw
+                                : LucideIcons.clock3,
                             size: 17,
                             color: color,
                           ),

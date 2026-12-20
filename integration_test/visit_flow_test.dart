@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fieldlog/main.dart';
 import 'package:fieldlog/visit_controller.dart';
@@ -11,6 +12,35 @@ import 'package:sqflite/sqflite.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('photo preview survives reopening and sync on native SQLite', (tester) async {
+    const path = 'integration-photo.db';
+    await deleteDatabase(path);
+    final image = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    final visit = Visit('Maple Street Market', Outcome.order, '', DateTime.now());
+    final initial = await VisitStore.open(databaseFactory, path);
+    await initial.save(visit, photo: image);
+    await initial.db.close();
+
+    final store = await VisitStore.open(databaseFactory, path);
+    final controller = Get.put(VisitController(store, store.mockUpload, const Stream.empty()));
+    await controller.reload();
+    await tester.pumpWidget(const Fieldlog());
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('Pending sync'), findsOneWidget);
+    controller.offline.value = false;
+    await controller.sync();
+    await tester.pumpAndSettle();
+    expect(find.text('Synced'), findsOneWidget);
+    expect((await store.db.query('mock_server')).single['photo'], orderedEquals(image));
+    await tester.pumpWidget(const SizedBox());
+    await Get.delete<VisitController>();
+    await store.db.close();
+  });
+
   testWidgets('log offline, reopen SQLite and reconnect', (tester) async {
     const path = 'integration.db';
     await deleteDatabase(path);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
@@ -55,8 +56,8 @@ class VisitController extends GetxController with WidgetsBindingObserver {
     }
   }
 
-  Future<void> save(Visit visit) async {
-    await store.save(visit);
+  Future<void> save(Visit visit, {Uint8List? photo}) async {
+    await store.save(visit, photo: photo);
     await reload();
     unawaited(sync());
   }

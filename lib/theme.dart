@@ -1,37 +1,36 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 
 const gutter = 20.0;
-const corners = BorderRadius.all(Radius.circular(12));
+const corners = BorderRadius.all(Radius.circular(20));
 
 ThemeData fieldTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final paper = dark ? const Color(0xff101918) : const Color(0xfff9fbfa);
-  final ink = dark ? const Color(0xffeef6f4) : const Color(0xff142624);
-  final teal = dark ? const Color(0xff77daca) : const Color(0xff116b60);
+  final paper = dark ? const Color(0xff101918) : const Color(0xfffafaf6);
+  final ink = dark ? const Color(0xffeef6f4) : const Color(0xff132f29);
+  final teal = dark ? const Color(0xff77daca) : const Color(0xff145e50);
   final colors = ColorScheme.fromSeed(seedColor: teal, brightness: brightness).copyWith(
     primary: teal,
     onPrimary: dark ? paper : Colors.white,
     surface: paper,
     onSurface: ink,
     surfaceContainerLowest: dark ? const Color(0xff192523) : Colors.white,
-    primaryContainer: dark ? const Color(0xff193e38) : const Color(0xffd9f2ea),
+    primaryContainer: dark ? const Color(0xff193e38) : const Color(0xffe1efe6),
     onSurfaceVariant: dark ? const Color(0xffaec1bc) : const Color(0xff536762),
     outlineVariant: dark ? const Color(0xff354643) : const Color(0xffd6e1de),
     error: dark ? const Color(0xffffb4ac) : const Color(0xffac3229),
   );
   final base = ThemeData(colorScheme: colors, scaffoldBackgroundColor: paper);
-  final border = OutlineInputBorder(
-    borderRadius: corners,
-    borderSide: BorderSide(color: colors.outlineVariant),
-  );
+  final border = UnderlineInputBorder(borderSide: BorderSide(color: colors.outlineVariant));
   return base.copyWith(
     dividerColor: colors.outlineVariant,
     textTheme: base.textTheme.copyWith(
       headlineLarge: TextStyle(
-        fontSize: 34,
+        fontFamily: defaultTargetPlatform == TargetPlatform.iOS ? "Times New Roman" : "serif",
+        fontSize: 42,
         height: 1.15,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1.2,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -1.6,
         color: ink,
       ),
       titleLarge: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -.5, color: ink),
@@ -40,7 +39,7 @@ ThemeData fieldTheme(Brightness brightness) {
       bodyMedium: TextStyle(fontSize: 14, height: 1.4, color: colors.onSurfaceVariant),
     ),
     inputDecorationTheme: InputDecorationThemeData(
-      filled: true,
+      filled: false,
       fillColor: colors.surfaceContainerLowest,
       border: border,
       enabledBorder: border,
@@ -49,7 +48,7 @@ ThemeData fieldTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(56),
-        shape: const RoundedRectangleBorder(borderRadius: corners),
+        shape: const StadiumBorder(),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       ),
     ),
